@@ -33,6 +33,31 @@ function coverFor(albumID) {
   }
   return COVERS[idx];
 }
+
+// 左侧固定入口：把网盘里的常用文件夹映射成导航项。映射结果保存在本机，
+// 第一次使用默认路径；路径不存在时可以在页面里重新选择文件夹。
+const FOLDER_PINS = {
+  music: { title: "音乐", path: "/音乐" },
+  listen: { title: "听书", path: "/H_哈利波特/哈利波特有声书音频（美音）" },
+  crosstalk: { title: "相声", path: "/相声" },
+  pingshu: { title: "评书", path: "/中国评书艺术" },
+};
+
+function pinInfo(key) {
+  const def = FOLDER_PINS[key];
+  if (!def) return null;
+  const map = read("pins", {});
+  const path = map && typeof map === "object" && map[key] ? String(map[key]) : def.path;
+  return { key, title: def.title, path: normPath(path) };
+}
+
+function pinChooserPage(key) {
+  return "pin/choose/" + key;
+}
+
+function pinBindPage(key, dirID) {
+  return "pin/bind/" + key + "/" + dirID;
+}
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
   "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -699,7 +724,7 @@ function saveRecent(list) {
   write("recent", list.slice(0, 50));
 }
 
-function folderPageOf(dir, page) {
+function dirIDFor(dir) {
   const p = normPath(dir);
   const map = read("dirs", {});
   let id = Object.keys(map).find((k) => map[k] === p);
@@ -709,7 +734,11 @@ function folderPageOf(dir, page) {
     map[id] = p;
     write("dirs", map);
   }
-  return "dir/" + id + "/" + (page || 1);
+  return id;
+}
+
+function folderPageOf(dir, page) {
+  return "dir/" + dirIDFor(dir) + "/" + (page || 1);
 }
 
 function pageOf(folder, item) {
@@ -789,7 +818,7 @@ async function categoryPage(cat, pageNo) {
   };
 }
 
-async function folderPage(dir, pageNo) {
+async function folderPage(dir, pageNo, pinKey) {
   const got = await listDir(dir, pageNo);
   const folders = got.items.filter((x) => Number(x.isdir));
   const audio = got.items.filter(isAudio);
@@ -798,6 +827,19 @@ async function folderPage(dir, pageNo) {
   remember(tracks);
 
   const sections = [];
+  if (pinKey) {
+    const info = pinInfo(pinKey);
+    sections.push({
+      title: "文件夹映射",
+      links: [
+        {
+          title: "重新映射",
+          subtitle: (info ? info.title + " → " : "") + normPath(dir),
+          page: pinChooserPage(pinKey),
+        },
+      ],
+    });
+  }
   if (folders.length) {
     sections.push({
       title: t("Folders"),
@@ -813,7 +855,7 @@ async function folderPage(dir, pageNo) {
     links: more ? [more] : undefined,
     empty: t("No audio files in this folder"),
   });
-  if (!folders.length && !tracks.length && !more) {
+  if (!folders.length && !tracks.length && !more && !pinKey) {
     return {
       title: folderLabel(dir),
       subtitle: normPath(dir),
@@ -821,7 +863,7 @@ async function folderPage(dir, pageNo) {
     };
   }
   return {
-    title: folderLabel(dir),
+    title: pinKey ? (pinInfo(pinKey) || {}).title || folderLabel(dir) : folderLabel(dir),
     subtitle: normPath(dir),
     sections,
   };
@@ -1132,6 +1174,64 @@ export async function home() {
   };
 }
 
+async function pinChooser(key, dirID) {
+  const info = pinInfo(key);
+  if (!info) throw fail("unavailable", t("No such page"));
+  let dir = "/";
+  if (dirID && Number(dirID) > 0) {
+    const dirs = read("dirs", {});
+    dir = dirs[String(dirID)];
+    if (!dir) throw fail("unavailable", t("No such page"));
+  }
+  const got = await listDir(dir, 1);
+  const folders = got.items.filter((x) => Number(x.isdir));
+  const sections = [
+    {
+      title: "文件夹映射",
+      links: [
+        {
+          title: "使用此文件夹",
+          subtitle: info.title + " → " + normPath(dir),
+          page: pinBindPage(key, dirID ? String(dirID) : "0"),
+        },
+      ],
+    },
+  ];
+  if (folders.length) {
+    sections.push({
+      title: "选择子文件夹",
+      links: folders.map((x) => {
+        const child = String(x.path || "/");
+        return {
+          title: baseName(child) || x.server_filename,
+          subtitle: child,
+          page: pinChooserPage(key) + "/" + dirIDFor(child),
+        };
+      }),
+    });
+  }
+  return {
+    title: "映射：" + info.title,
+    subtitle: normPath(dir),
+    sections,
+  };
+}
+
+async function bindPin(key, dirID) {
+  const info = pinInfo(key);
+  if (!info) throw fail("unavailable", t("No such page"));
+  let path = "/";
+  if (String(dirID) !== "0") {
+    const dirs = read("dirs", {});
+    path = dirs[String(dirID)];
+    if (!path) throw fail("unavailable", t("No such page"));
+  }
+  const map = read("pins", {});
+  map[key] = normPath(path);
+  write("pins", map);
+  return folderPage(path, 1, key);
+}
+
 export async function browse({ page }) {
   await ensureSession();
   const p = String(page || "root");
@@ -1173,6 +1273,16 @@ export async function browse({ page }) {
     };
   }
   if (p === "recent") return recentPage();
+  const pc = /^pin\/choose\/(\w+)(?:\/(\d+))?$/.exec(p);
+  if (pc) return pinChooser(pc[1], pc[2]);
+  const pb = /^pin\/bind\/(\w+)\/(\d+)$/.exec(p);
+  if (pb) return bindPin(pb[1], pb[2]);
+  const pin = /^pin\/(\w+)$/.exec(p);
+  if (pin) {
+    const info = pinInfo(pin[1]);
+    if (!info) throw fail("unavailable", t("No such page"));
+    return folderPage(info.path, 1, pin[1]);
+  }
   const c = /^category\/(\d+)\/(\d+)$/.exec(p);
   if (c) return categoryPage(Number(c[1]), Number(c[2]) || 1);
   const d = /^dir\/(\d+)\/(\d+)$/.exec(p);
