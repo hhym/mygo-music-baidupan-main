@@ -90,3 +90,20 @@ Cookie 会过期或被百度风控失效。这时插件会提示“登录已过�
 ## 免责声明
 
 见 [DISCLAIMER.md](DISCLAIMER.md)。这是个人学习用的第三方插件，不是百度官方客户端，也与百度网盘没有隶属或合作关系。请只访问你自己的网盘，并遵守百度的用户协议和著作权规定。
+
+## 截图
+
+### 首页
+![首页](screenshots/home.png)
+
+### 音乐映射
+![音乐映射](screenshots/music.png)
+
+### 听书映射
+![听书映射](screenshots/listen.png)
+
+### 相声映射
+![相声映射](screenshots/crosstalk.png)
+
+### 评书映射
+![评书映射](screenshots/pingshu.png)
