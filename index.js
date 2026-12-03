@@ -818,7 +818,7 @@ async function categoryPage(cat, pageNo) {
   };
 }
 
-async function folderPage(dir, pageNo, pinKey) {
+async function folderPage(dir, pageNo, pinKey, sortBase) {
   const got = await listDir(dir, pageNo);
   const folders = got.items.filter((x) => Number(x.isdir));
   const audio = got.items.filter(isAudio);
@@ -840,6 +840,7 @@ async function folderPage(dir, pageNo, pinKey) {
       ],
     });
   }
+  if (sortBase) sections.push(sortSection(sortBase));
   if (folders.length) {
     sections.push({
       title: t("Folders"),
@@ -851,7 +852,7 @@ async function folderPage(dir, pageNo, pinKey) {
     : null;
   sections.push({
     title: t("Audio"),
-    tracks,
+    tracks: sortedTracks(tracks, read("folderSort", "asc")),
     links: more ? [more] : undefined,
     empty: t("No audio files in this folder"),
   });
@@ -888,6 +889,25 @@ function sortedTracks(tracks, order) {
   copy.sort(nameCompare);
   if (order === "desc") copy.reverse();
   return copy;
+}
+
+function sortSection(base) {
+  const asc = read("folderSort", "asc") === "asc";
+  return {
+    title: t("Sort by"),
+    links: [
+      {
+        title: asc ? "✓ " + t("Name ascending") : t("Name ascending"),
+        subtitle: asc ? t("Current order") : "A → Z / 0 → 9",
+        page: base + "/asc",
+      },
+      {
+        title: asc ? t("Name descending") : "✓ " + t("Name descending"),
+        subtitle: asc ? "Z → A / 9 → 0" : t("Current order"),
+        page: base + "/desc",
+      },
+    ],
+  };
 }
 
 let audioCache = null;
@@ -1229,7 +1249,7 @@ async function bindPin(key, dirID) {
   const map = read("pins", {});
   map[key] = normPath(path);
   write("pins", map);
-  return folderPage(path, 1, key);
+  return folderPage(path, 1, key, "pin/" + key);
 }
 
 export async function browse({ page }) {
@@ -1277,20 +1297,22 @@ export async function browse({ page }) {
   if (pc) return pinChooser(pc[1], pc[2]);
   const pb = /^pin\/bind\/(\w+)\/(\d+)$/.exec(p);
   if (pb) return bindPin(pb[1], pb[2]);
-  const pin = /^pin\/(\w+)$/.exec(p);
+  const pin = /^pin\/(\w+)(?:\/(asc|desc))?$/.exec(p);
   if (pin) {
     const info = pinInfo(pin[1]);
     if (!info) throw fail("unavailable", t("No such page"));
-    return folderPage(info.path, 1, pin[1]);
+    if (pin[2]) write("folderSort", pin[2]);
+    return folderPage(info.path, 1, pin[1], "pin/" + pin[1]);
   }
   const c = /^category\/(\d+)\/(\d+)$/.exec(p);
   if (c) return categoryPage(Number(c[1]), Number(c[2]) || 1);
-  const d = /^dir\/(\d+)\/(\d+)$/.exec(p);
+  const d = /^dir\/(\d+)\/(\d+)(?:\/(asc|desc))?$/.exec(p);
   if (d) {
     const dirs = read("dirs", {});
     const dir = dirs[d[1]];
     if (!dir) throw fail("unavailable", t("No such page"));
-    return folderPage(dir, Number(d[2]) || 1);
+    if (d[3]) write("folderSort", d[3]);
+    return folderPage(dir, Number(d[2]) || 1, undefined, "dir/" + d[1] + "/" + (Number(d[2]) || 1));
   }
   const m = /^folder\/(\d+)\/(.+)$/.exec(p);
   if (m) {
