@@ -1,0 +1,39 @@
+name: screenshots
+on:
+  push:
+permissions:
+  contents: write
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add screenshots
+        run: |
+          curl -fsSL "https://aka.doubaocdn.com/s/kK3gMuf1PG" -o /tmp/shots.zip
+          unzip -oq /tmp/shots.zip -d .
+          cat >> README.md <<'EOF'
+
+## 截图
+
+### 首页
+![首页](screenshots/home.png)
+
+### 音乐映射
+![音乐映射](screenshots/music.png)
+
+### 听书映射
+![听书映射](screenshots/listen.png)
+
+### 相声映射
+![相声映射](screenshots/crosstalk.png)
+
+### 评书映射
+![评书映射](screenshots/pingshu.png)
+EOF
+          rm -f .github/workflows/screenshots.yml
+          git config user.name "hhym"
+          git config user.email "hhym@users.noreply.github.com"
+          git add screenshots README.md
+          git commit -m "Add plugin screenshots"
+          git push
