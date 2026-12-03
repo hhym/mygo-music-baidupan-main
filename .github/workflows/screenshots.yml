@@ -12,25 +12,7 @@ jobs:
         run: |
           curl -fsSL "https://aka.doubaocdn.com/s/kK3gMuf1PG" -o /tmp/shots.zip
           unzip -oq /tmp/shots.zip -d .
-          cat >> README.md <<'EOF'
-
-## 截图
-
-### 首页
-![首页](screenshots/home.png)
-
-### 音乐映射
-![音乐映射](screenshots/music.png)
-
-### 听书映射
-![听书映射](screenshots/listen.png)
-
-### 相声映射
-![相声映射](screenshots/crosstalk.png)
-
-### 评书映射
-![评书映射](screenshots/pingshu.png)
-EOF
+          printf '\n## 截图\n\n### 首页\n![首页](screenshots/home.png)\n\n### 音乐映射\n![音乐映射](screenshots/music.png)\n\n### 听书映射\n![听书映射](screenshots/listen.png)\n\n### 相声映射\n![相声映射](screenshots/crosstalk.png)\n\n### 评书映射\n![评书映射](screenshots/pingshu.png)\n' >> README.md
           rm -f .github/workflows/screenshots.yml
           git config user.name "hhym"
           git config user.email "hhym@users.noreply.github.com"
